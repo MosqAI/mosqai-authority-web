@@ -12,7 +12,7 @@ export interface SessionUser {
 }
 
 /** Sample-data mode has no accounts: the dashboard behaves as a super admin. */
-const DEMO_ADMIN: SessionUser = { id: "demo", name: "Admin Authority", email: "admin@rha.gov.rw", role: "ADMIN", language: "en" };
+const DEMO_ADMIN: SessionUser = { id: "demo", name: "Admin Authority", email: "admin@mosqai.rw", role: "ADMIN", language: "en" };
 
 /** The signed-in person, fetched once per request. */
 export const getSessionUser = cache(async (): Promise<SessionUser> => {

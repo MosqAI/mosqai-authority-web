@@ -4,12 +4,30 @@
 // (tests, offline demos).
 import { backend, backendEnabled as live } from "./backend";
 import * as db from "./mock-data";
-import type { Alert, Area, AreaDay, DashboardSummary, Device, DeviceSync, Report, TrendPoint, User } from "./types";
+import type { Alert, Area, AreaDay, Capture, DashboardSummary, Device, DeviceSync, LiveActivity, Report, TrendPoint, User } from "./types";
 
 export async function getSummary(): Promise<DashboardSummary> {
   if (live) return backend("/analytics/summary");
   return db.summary;
 }
+
+/** Today's activity from all devices. Real data only: null without a backend. */
+export async function getLive(): Promise<LiveActivity | null> {
+  return live ? backend("/analytics/live") : null;
+}
+
+/** A device's saved pictures, newest first. Real data only: null without a backend. */
+export async function getDeviceCaptures(id: string): Promise<Capture[] | null> {
+  return live ? backend(`/devices/${encodeURIComponent(id)}/captures`) : null;
+}
+
+/** Replaces a camera's key (backend: POST /v1/devices/:id/key). Shown once. */
+export async function issueDeviceKey(id: string): Promise<{ deviceId: string; deviceKey: string }> {
+  if (live) return backend(`/devices/${encodeURIComponent(id)}/key`, { method: "POST" });
+  return { deviceId: id, deviceKey: sampleKey() };
+}
+
+const sampleKey = () => `mqk_${[...crypto.getRandomValues(new Uint8Array(24))].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
 
 export async function getTrend(): Promise<TrendPoint[]> {
   if (live) return backend("/analytics/trend");
@@ -35,10 +53,10 @@ export interface RegisterDeviceInput {
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /**
- * Registers a device and returns its one-time pairing code (backend: POST /v1/devices).
+ * Registers a device and returns its one-time pairing code and camera key (backend: POST /v1/devices).
  * Against the fixtures it lives in server memory until the dev server restarts.
  */
-export async function registerDevice(input: RegisterDeviceInput): Promise<{ device: Device; pairingCode: string }> {
+export async function registerDevice(input: RegisterDeviceInput): Promise<{ device: Device; pairingCode: string; deviceKey: string }> {
   if (live) return backend("/devices", { method: "POST", json: input });
   const area = db.areas.find((a) => a.name === input.areaName);
   if (!area) throw new Error("Unknown area");
@@ -59,7 +77,7 @@ export async function registerDevice(input: RegisterDeviceInput): Promise<{ devi
   db.devices.push(device);
   const random = crypto.getRandomValues(new Uint32Array(6));
   const pairingCode = `PAIR-${[...random].map((n) => CODE_ALPHABET[n % CODE_ALPHABET.length]).join("")}`;
-  return { device, pairingCode };
+  return { device, pairingCode, deviceKey: sampleKey() };
 }
 
 export async function getDeviceSyncs(id: string): Promise<DeviceSync[]> {

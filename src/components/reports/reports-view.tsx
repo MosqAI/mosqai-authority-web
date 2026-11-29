@@ -1,160 +1,133 @@
 "use client";
 
-import { Camera, Clock, Download, FileText, Plus, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Download, Eye, Plus } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
+import { generateReportAction } from "@/app/(console)/intelligence-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/fields";
-import { KpiCard } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination, paginate } from "@/components/ui/pagination";
-import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/client";
-import { formatChange } from "@/lib/format";
-import type { DashboardSummary, Report, ReportType } from "@/lib/types";
+import { intelText } from "@/i18n/intelligence";
+import type { ReportSummary } from "@/lib/intelligence-types";
 
-const RANGES = [7, 30];
+const TYPES = ["PUBLIC_HEALTH", "MOSQUITO_ACTIVITY", "DISEASE_REPORTING", "SYSTEM_PERFORMANCE"] as const;
+const CADENCES = ["WEEKLY", "MONTHLY", "YEARLY"] as const;
 
-function downloadCsv(report: Report, typeName: string) {
-  const rows = [
-    ["date", "type", "areas", "status"],
-    [report.date.slice(0, 10), typeName, String(report.areas), report.status],
-  ];
-  const url = URL.createObjectURL(new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" }));
-  Object.assign(document.createElement("a"), {
-    href: url,
-    download: `mosqai-${report.type.toLowerCase()}-${report.date.slice(0, 10)}.csv`,
-  }).click();
-  URL.revokeObjectURL(url);
-}
-
-export function ReportsView({ reports: initial, summary }: { reports: Report[]; summary: DashboardSummary }) {
-  const { t, f } = useI18n();
-  const [reports, setReports] = useState(initial);
-  const [type, setType] = useState("");
-  const [days, setDays] = useState(RANGES[0]);
+export function ReportsView({ reports, canGenerate }: { reports: ReportSummary[]; canGenerate: boolean }) {
+  const { t, f, locale } = useI18n();
+  const x = intelText(locale).reports;
+  const router = useRouter();
+  const [type, setType] = useState<(typeof TYPES)[number]>("PUBLIC_HEALTH");
+  const [cadence, setCadence] = useState<(typeof CADENCES)[number]>("MONTHLY");
+  const [current, setCurrent] = useState(false);
+  const [filter, setFilter] = useState("");
   const [page, setPage] = useState(1);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
 
-  const filtered = useMemo(() => {
-    const newest = Math.max(...reports.map((r) => Date.parse(r.date)));
-    const cutoff = newest - days * 24 * 60 * 60 * 1000;
-    return reports.filter((r) => (type === "" || r.type === type) && Date.parse(r.date) > cutoff);
-  }, [reports, type, days]);
-  const { rows, current, pageCount } = paginate(filtered, page);
+  const filtered = useMemo(() => reports.filter((r) => !filter || r.type === filter), [reports, filter]);
+  const { rows, current: currentPage, pageCount } = paginate(filtered, page);
 
-  // Queues a report locally; the backend will generate the file.
   const generate = () =>
-    setReports((all) => [
-      {
-        id: `rep-new-${all.length}`,
-        date: new Date().toISOString(),
-        type: (type || "MOSQUITO_ACTIVITY") as ReportType,
-        areas: 12,
-        status: "PROCESSING",
-      },
-      ...all,
-    ]);
+    start(async () => {
+      setError("");
+      const r = await generateReportAction({ type, cadence, current });
+      if (r.ok && r.id) router.push(`/reports/${r.id}`);
+      else if (!r.ok) setError(r.error);
+    });
 
   return (
     <>
-      <PageHeader
-        title={t.reports.title}
-        description={t.reports.description}
-        actions={
-          <>
-            <Select
-              label={t.reports.reportType}
-              value={type}
-              onChange={(e) => {
-                setType(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">{t.reports.allTypes}</option>
-              {(Object.keys(t.enums.reportType) as ReportType[]).map((k) => (
-                <option key={k} value={k}>
-                  {t.enums.reportType[k]}
-                </option>
-              ))}
-            </Select>
-            <Select
-              label={t.reports.dateRange}
-              value={days}
-              onChange={(e) => {
-                setDays(Number(e.target.value));
-                setPage(1);
-              }}
-            >
-              {RANGES.map((d) => (
-                <option key={d} value={d}>
-                  {fmt(t.common.lastDays, { days: d })}
-                </option>
-              ))}
-            </Select>
-            <Button onClick={generate}>
-              <Plus className="size-4" aria-hidden /> {t.reports.generate}
-            </Button>
-          </>
-        }
-      />
+      <PageHeader title={t.reports.title} description={t.reports.description} />
 
-      <section aria-label={t.reports.title} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label={t.reports.totalReports} value={f.number(summary.totalReports.value)} changeLabel={formatChange(summary.totalReports.change)} change={summary.totalReports.change} icon={FileText} />
-        <KpiCard label={t.reports.newCaptures} value={f.number(summary.captures.value)} changeLabel={formatChange(summary.captures.change)} change={summary.captures.change} icon={Camera} />
-        <KpiCard label={t.reports.highRiskAlerts} value={String(summary.highRiskAreas.value)} changeLabel={formatChange(summary.highRiskAreas.change)} change={summary.highRiskAreas.change} icon={TriangleAlert} higherIsBad />
-        <KpiCard label={t.reports.uptime} value={`${summary.uptimePct.value}%`} changeLabel={formatChange(summary.uptimePct.change)} change={summary.uptimePct.change} icon={Clock} />
-      </section>
+      <Card className="p-5">
+        {canGenerate ? (
+          <div className="flex flex-wrap items-end gap-2.5">
+            <Select label={t.reports.reportType} value={type} onChange={(e) => setType(e.target.value as typeof type)}>
+              {TYPES.map((k) => (
+                <option key={k} value={k}>{x.types[k]}</option>
+              ))}
+            </Select>
+            <Select label={x.period} value={cadence} onChange={(e) => setCadence(e.target.value as typeof cadence)}>
+              {CADENCES.map((k) => (
+                <option key={k} value={k}>{x.cadence[k]}</option>
+              ))}
+            </Select>
+            <Select label={x.timing} value={current ? "current" : "last"} onChange={(e) => setCurrent(e.target.value === "current")}>
+              <option value="last">{x.last}</option>
+              <option value="current">{x.current}</option>
+            </Select>
+            <Button onClick={generate} disabled={pending}>
+              <Plus className="size-4" aria-hidden /> {pending ? "…" : x.generate}
+            </Button>
+            {error && <p role="alert" className="text-xs text-rose-600">{error}</p>}
+          </div>
+        ) : (
+          <p className="text-xs text-ink-soft">{x.viewerNote}</p>
+        )}
+      </Card>
 
       <Card className="overflow-hidden">
-        <h2 className="px-6 pt-5 pb-2 text-base font-semibold text-ink">{t.reports.recent}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5 pb-2">
+          <h2 className="text-base font-semibold text-ink">{t.reports.recent}</h2>
+          <Select label={t.reports.reportType} value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }}>
+            <option value="">{t.reports.allTypes}</option>
+            {TYPES.map((k) => (
+              <option key={k} value={k}>{x.types[k]}</option>
+            ))}
+          </Select>
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="text-xs text-ink-faint">
-              <tr className="border-b border-white/60">
-                <th className="px-6 py-3 font-medium">{t.reports.date}</th>
+              <tr>
+                <th className="px-6 py-3 font-medium">{x.generated}</th>
                 <th className="px-6 py-3 font-medium">{t.reports.type}</th>
-                <th className="px-6 py-3 text-center font-medium">{t.reports.areas}</th>
-                <th className="px-6 py-3 text-center font-medium">{t.reports.status}</th>
+                <th className="px-6 py-3 font-medium">{x.period}</th>
                 <th className="px-6 py-3 text-right font-medium">{t.reports.action}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className="transition hover:bg-accent-soft/60">
-                  <td className="px-6 py-3.5 font-semibold text-ink">{f.date(r.date)}</td>
-                  <td className="px-6 py-3.5 text-ink-soft">{t.enums.reportType[r.type]}</td>
-                  <td className="px-6 py-3.5 text-center text-ink-soft">{r.areas}</td>
-                  <td className="px-6 py-3.5 text-center">
-                    {r.status === "COMPLETED" ? (
-                      <Badge tone="success">{t.reports.completed}</Badge>
-                    ) : (
-                      <Badge tone="info">{t.reports.processing}</Badge>
-                    )}
+                <tr key={r.id} className="border-t border-glass-border hover:bg-accent-soft/50">
+                  <td className="px-6 py-3.5 font-medium text-ink">{f.date(r.date)}</td>
+                  <td className="px-6 py-3.5 text-ink-soft">
+                    {x.types[r.type] ?? r.type}
+                    {r.cadence && <Badge tone="neutral" className="ml-2">{x.cadence[r.cadence]}</Badge>}
+                  </td>
+                  <td className="px-6 py-3.5 text-ink-soft">
+                    {f.date(`${r.periodStart}T12:00:00Z`)} – {f.date(`${r.periodEnd}T12:00:00Z`)}
                   </td>
                   <td className="px-6 py-3.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => downloadCsv(r, t.enums.reportType[r.type])}
-                      disabled={r.status !== "COMPLETED"}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline disabled:opacity-40 disabled:no-underline"
-                    >
-                      <Download className="size-3.5" aria-hidden /> {t.reports.download}
-                    </button>
+                    {r.downloadable ? (
+                      <span className="inline-flex gap-4">
+                        <Link href={`/reports/${r.id}`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline">
+                          <Eye className="size-3.5" aria-hidden /> {t.reports.view}
+                        </Link>
+                        <a href={`/reports/${r.id}/csv`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline">
+                          <Download className="size-3.5" aria-hidden /> CSV
+                        </a>
+                      </span>
+                    ) : (
+                      <span className="text-xs text-ink-faint">{x.legacy}</span>
+                    )}
                   </td>
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-ink-soft">
-                    {t.reports.empty}
-                  </td>
+                  <td colSpan={4} className="px-6 py-12 text-center text-ink-soft">{t.reports.empty}</td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-        <Pagination page={current} pageCount={pageCount} total={filtered.length} noun={t.reports.noun} onChange={setPage} />
+        <Pagination page={currentPage} pageCount={pageCount} total={filtered.length} noun={t.reports.noun} onChange={setPage} />
       </Card>
     </>
   );

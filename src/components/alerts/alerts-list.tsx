@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, MapPin, SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { alertAction } from "@/app/(console)/intelligence-actions";
 import { Badge, severityTone } from "@/components/ui/badge";
 import { UnderDevelopmentButton } from "@/components/ui/under-development";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -23,16 +24,23 @@ const FILTERS: { id: Filter; dot?: string }[] = [
   { id: "LOW", dot: "bg-emerald-500" },
 ];
 
-export function AlertsList({ alerts: initial }: { alerts: Alert[] }) {
+export function AlertsList({ alerts, canAct, live }: { alerts: Alert[]; canAct: boolean; live: boolean }) {
   const { t, f } = useI18n();
-  // Local state until the backend's acknowledge/dismiss endpoints are wired in.
-  const [alerts, setAlerts] = useState(initial);
   const [filter, setFilter] = useState<Filter>("ALL");
+  const [pending, start] = useTransition();
+  const [failed, setFailed] = useState(false);
 
   const open = alerts.filter((a) => !a.acknowledged);
   const visible = alerts.filter((a) => matches(a, filter));
-  const acknowledge = (id: string) => setAlerts((all) => all.map((a) => (a.id === id ? { ...a, acknowledged: true } : a)));
-  const dismiss = (id: string) => setAlerts((all) => all.filter((a) => a.id !== id));
+  // The backend records who acknowledged and when; the list re-renders from it.
+  const run = (ids: string[], action: "acknowledge" | "dismiss") =>
+    start(async () => {
+      const results = await Promise.all(ids.map((id) => alertAction(id, action)));
+      setFailed(results.some((r) => !r.ok));
+    });
+  const acknowledge = (id: string) => run([id], "acknowledge");
+  const dismiss = (id: string) => run([id], "dismiss");
+  const enabled = canAct && live && !pending;
 
   return (
     <>
@@ -43,8 +51,8 @@ export function AlertsList({ alerts: initial }: { alerts: Alert[] }) {
           <>
             <Button
               variant="secondary"
-              onClick={() => setAlerts((all) => all.map((a) => ({ ...a, acknowledged: true })))}
-              disabled={open.length === 0}
+              onClick={() => run(open.map((a) => a.id), "acknowledge")}
+              disabled={open.length === 0 || !enabled}
             >
               <Check className="size-4" aria-hidden /> {t.alerts.markAllRead}
             </Button>
@@ -54,6 +62,8 @@ export function AlertsList({ alerts: initial }: { alerts: Alert[] }) {
           </>
         }
       />
+
+      {failed && <p role="alert" className="text-sm text-rose-600">{t.common.actionFailed}</p>}
 
       <div role="tablist" aria-label={t.alerts.severity} className="flex flex-wrap gap-2">
         {FILTERS.map(({ id, dot }) => {
@@ -108,7 +118,7 @@ export function AlertsList({ alerts: initial }: { alerts: Alert[] }) {
                   !alert.acknowledged &&
                   alert.severity !== "LOW" &&
                   alert.severity !== "INFO" && (
-                    <Button variant="soft" onClick={() => acknowledge(alert.id)}>
+                    <Button variant="soft" disabled={!enabled} onClick={() => acknowledge(alert.id)}>
                       {t.alerts.acknowledge}
                     </Button>
                   )
@@ -119,7 +129,7 @@ export function AlertsList({ alerts: initial }: { alerts: Alert[] }) {
                   </ButtonLink>
                 )}
                 {alert.severity !== "HIGH" && (
-                  <Button variant="secondary" onClick={() => dismiss(alert.id)}>
+                  <Button variant="secondary" disabled={!enabled} onClick={() => dismiss(alert.id)}>
                     {t.alerts.dismiss}
                   </Button>
                 )}

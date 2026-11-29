@@ -214,7 +214,7 @@ export const reports: Report[] = Array.from({ length: 24 }, (_, i) => {
 });
 
 export const users: User[] = [
-  { id: "u-1", name: "Admin Authority", email: "admin@rha.gov.rw", role: "ADMIN", active: true, lastLoginAt: "2026-09-29T07:00:00Z" },
+  { id: "u-1", name: "Admin Authority", email: "admin@mosqai.rw", role: "ADMIN", active: true, lastLoginAt: "2026-09-29T07:00:00Z" },
   { id: "u-2", name: "Dr. Jean Bosco", email: "jean@rha.gov.rw", role: "AUTHORITY_ADMIN", active: true, lastLoginAt: "2026-09-28T07:00:00Z" },
   { id: "u-3", name: "Aline Mukamana", email: "aline@rha.gov.rw", role: "AUTHORITY_VIEWER", active: true, lastLoginAt: "2026-09-27T07:00:00Z" },
   { id: "u-4", name: "Samuel Niyoncima", email: "samuel@rha.gov.rw", role: "AUTHORITY_ADMIN", active: true, lastLoginAt: "2026-09-26T07:00:00Z" },

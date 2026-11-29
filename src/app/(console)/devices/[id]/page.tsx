@@ -8,7 +8,13 @@ import { UnderDevelopmentButton } from "@/components/ui/under-development";
 import { PageContainer } from "@/components/ui/page-header";
 import { fmt } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
-import { getDevice, getDeviceSyncs } from "@/lib/api";
+import { CaptureRow } from "@/components/captures/capture-row";
+import { DeviceKeyButton } from "@/components/devices/device-key-button";
+import { AutoRefresh } from "@/components/shell/auto-refresh";
+import { getDevice, getDeviceCaptures, getDeviceSyncs } from "@/lib/api";
+import { can, getSessionUser } from "@/lib/session";
+import { DeviceOperations } from "@/components/intelligence/device-operations";
+import { getDeviceHistory } from "@/lib/intelligence";
 
 export async function generateMetadata({ params }: PageProps<"/devices/[id]">) {
   const [{ id }, { t }] = await Promise.all([params, getI18n()]);
@@ -19,8 +25,13 @@ export default async function DeviceDetailsPage({ params }: PageProps<"/devices/
   const [{ id }, { t, f }] = await Promise.all([params, getI18n()]);
   const device = await getDevice(id);
   if (!device) notFound();
-  const syncs = await getDeviceSyncs(id);
-  const busiest = Math.max(...syncs.map((s) => s.captures));
+  const [syncs, history, captures, user] = await Promise.all([
+    getDeviceSyncs(id),
+    getDeviceHistory(id),
+    getDeviceCaptures(id),
+    getSessionUser(),
+  ]);
+  const busiest = Math.max(0, ...syncs.map((s) => s.captures));
 
   const specs: { term: string; detail: React.ReactNode }[] = [
     {
@@ -89,6 +100,7 @@ export default async function DeviceDetailsPage({ params }: PageProps<"/devices/
               <Settings className="size-4" aria-hidden /> {t.devices.maintenance}
             </UnderDevelopmentButton>
           </div>
+          {device.type !== "WEATHER_SENSOR" && can.registerDevices(user.role) && <DeviceKeyButton id={device.id} />}
         </Card>
 
         <Card className="p-6 lg:col-span-5 lg:self-start">
@@ -103,7 +115,6 @@ export default async function DeviceDetailsPage({ params }: PageProps<"/devices/
                   <span className="size-2.5 rounded-full bg-accent" />
                   <span>
                     <span className="block text-sm font-semibold text-ink">{f.date(sync.at)}</span>
-                    <span className="block text-[11px] text-ink-faint">{f.time(sync.at)}</span>
                   </span>
                 </span>
                 <Badge tone={sync.captures === busiest ? "info" : "neutral"}>{fmt(t.devices.captures, { count: sync.captures })}</Badge>
@@ -113,6 +124,30 @@ export default async function DeviceDetailsPage({ params }: PageProps<"/devices/
           <p className="mt-3 text-center text-[11px] text-ink-faint">{fmt(t.devices.lastSyncs, { count: syncs.length })}</p>
         </Card>
       </div>
+      {captures && (
+        <Card className="p-6">
+          <h2 className="text-base font-semibold text-ink">{t.devices.pictures}</h2>
+          {captures.length ? (
+            <ul className="mt-2 divide-y divide-glass-border">
+              {captures.slice(0, 15).map((c) => (
+                <CaptureRow
+                  key={c.id}
+                  at={c.capturedAt}
+                  imageUrl={c.imageUrl}
+                  mosquitoes={c.mosquitoes}
+                  // The list carries the leading genus; the full breakdown is in the day totals.
+                  bySpecies={c.species && c.mosquitoes === 1 ? { [c.species]: 1 } : {}}
+                  needsReview={c.needsReview}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-ink-faint">{t.devices.noPictures}</p>
+          )}
+          <AutoRefresh />
+        </Card>
+      )}
+      {history && <DeviceOperations history={history} />}
     </PageContainer>
   );
 }

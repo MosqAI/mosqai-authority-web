@@ -4,6 +4,7 @@ import { Check, Copy, KeyRound, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { registerDeviceAction } from "@/app/(console)/devices/actions";
+import { SecretValue } from "@/components/devices/secret-value";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/fields";
 import { fmt } from "@/i18n/config";
@@ -22,7 +23,7 @@ export function AddDeviceDialog({ areas, initialOpen = false }: { areas: Area[];
   const [type, setType] = useState<DeviceType>("MOSQUITO_TRAP");
   const [areaName, setAreaName] = useState(areas[0]?.name ?? "");
   const [sector, setSector] = useState("");
-  const [result, setResult] = useState<{ id: string; pairingCode: string } | null>(null);
+  const [result, setResult] = useState<{ id: string; pairingCode: string; deviceKey: string } | null>(null);
   const [error, setError] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -48,7 +49,7 @@ export function AddDeviceDialog({ areas, initialOpen = false }: { areas: Area[];
     startTransition(async () => {
       const res = await registerDeviceAction({ type, areaName, sector: sector || areaName });
       if (res.ok) {
-        setResult({ id: res.id, pairingCode: res.pairingCode });
+        setResult({ id: res.id, pairingCode: res.pairingCode, deviceKey: res.deviceKey });
         router.refresh();
       } else setError(true);
     });
@@ -94,6 +95,8 @@ export function AddDeviceDialog({ areas, initialOpen = false }: { areas: Area[];
                 {copied ? t.devices.copied : t.devices.copy}
               </Button>
             </div>
+            <p className="text-sm text-ink-soft">{t.devices.keyHint}</p>
+            <SecretValue label={t.devices.deviceKey} value={result.deviceKey} />
             <div className="flex justify-end">
               <Button onClick={close}>{t.devices.done}</Button>
             </div>

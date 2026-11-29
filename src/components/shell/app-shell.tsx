@@ -1,8 +1,12 @@
 "use client";
 
 import {
+  Activity,
   Bell,
+  BookOpen,
   ChartColumn,
+  Hospital,
+  House,
   ChevronDown,
   Cpu,
   FileText,
@@ -19,24 +23,45 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Logo, LogoMark } from "@/components/brand/logo";
+import { Logo } from "@/components/brand/logo";
 import { SearchField } from "@/components/ui/fields";
 import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/client";
 import type { Dict } from "@/i18n/dictionaries/en";
 import { signOut } from "@/app/auth/actions";
 import type { SessionUser } from "@/lib/session";
+import { intelText, type IntelText } from "@/i18n/intelligence";
 import { LanguageSwitcher } from "./language-switcher";
 
-const NAV: { href: string; key: keyof Dict["nav"]; icon: LucideIcon; adminOnly?: boolean }[] = [
-  { href: "/", key: "dashboard", icon: LayoutGrid },
-  { href: "/map", key: "map", icon: Map },
-  { href: "/analytics", key: "analytics", icon: ChartColumn },
-  { href: "/reports", key: "reports", icon: FileText },
-  { href: "/alerts", key: "alerts", icon: Bell },
-  { href: "/users", key: "users", icon: UserCog, adminOnly: true },
-  { href: "/devices", key: "devices", icon: Cpu },
-  { href: "/settings", key: "settings", icon: Settings },
+type NavItem = { href: string; label: (t: Dict, x: IntelText) => string; icon: LucideIcon; adminOnly?: boolean };
+const NAV: { group: keyof IntelText["nav"]; items: NavItem[] }[] = [
+  {
+    group: "monitoring",
+    items: [
+      { href: "/", label: (t) => t.nav.dashboard, icon: LayoutGrid },
+      { href: "/map", label: (t) => t.nav.map, icon: Map },
+      { href: "/analytics", label: (t) => t.nav.analytics, icon: ChartColumn },
+      { href: "/devices", label: (t) => t.nav.devices, icon: Cpu },
+      { href: "/alerts", label: (t) => t.nav.alerts, icon: Bell },
+    ],
+  },
+  {
+    group: "health",
+    items: [
+      { href: "/surveillance", label: (_, x) => x.nav.surveillance, icon: Activity },
+      { href: "/households", label: (_, x) => x.nav.households, icon: House },
+      { href: "/reports", label: (t) => t.nav.reports, icon: FileText },
+      { href: "/facilities", label: (_, x) => x.nav.facilities, icon: Hospital },
+      { href: "/diseases", label: (_, x) => x.nav.diseases, icon: BookOpen },
+    ],
+  },
+  {
+    group: "admin",
+    items: [
+      { href: "/users", label: (t) => t.nav.users, icon: UserCog, adminOnly: true },
+      { href: "/settings", label: (t) => t.nav.settings, icon: Settings },
+    ],
+  },
 ];
 
 const isActive = (pathname: string, href: string) =>
@@ -55,7 +80,8 @@ function Sidebar({
   solid?: boolean;
 }) {
   const pathname = usePathname();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const x = intelText(locale);
 
   return (
     <div
@@ -63,12 +89,15 @@ function Sidebar({
         solid ? "overflow-y-auto rounded-[1.5rem] border border-white bg-white shadow-2xl" : "glass"
       }`}
     >
-      <Link href="/" onClick={onNavigate} className="mb-7 flex items-center gap-2.5 px-2 pt-2">
+      <Link href="/" onClick={onNavigate} className="mb-5 flex items-center gap-2.5 px-2 pt-2">
         <Logo />
       </Link>
 
-      <nav aria-label="Main" className="flex flex-1 flex-col gap-1">
-        {NAV.filter((n) => !n.adminOnly || user.role === "ADMIN").map(({ href, key, icon: Icon }) => {
+      <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
+        {NAV.map(({ group, items }) => (
+          <div key={group} className="mb-2">
+            <p className="px-3.5 pt-1 pb-1.5 text-[10px] font-semibold tracking-wider text-ink-faint uppercase">{x.nav[group]}</p>
+        {items.filter((n) => !n.adminOnly || user.role === "ADMIN").map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, href);
           return (
             <Link
@@ -76,33 +105,23 @@ function Sidebar({
               href={href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm transition ${
+              className={`flex items-center gap-3 rounded-lg px-3.5 py-2 text-sm transition ${
                 active
                   ? "bg-accent-soft font-semibold text-accent-strong"
                   : "font-medium text-ink-soft hover:bg-accent-soft/60 hover:text-ink"
               }`}
             >
               <Icon className="size-[18px] shrink-0" aria-hidden />
-              <span className="flex-1">{t.nav[key]}</span>
+              <span className="flex-1">{label(t, x)}</span>
               {/* A dot, not a number: open alerts are signalled, counted on the alerts page */}
               {href === "/alerts" && openAlerts > 0 && <span className="size-2 rounded-full bg-rose-500" aria-hidden />}
             </Link>
           );
         })}
+          </div>
+        ))}
       </nav>
 
-      <div className="relative mt-4 overflow-hidden rounded-2xl bg-brand-deep p-4 text-white">
-        <LogoMark variant="white" className="absolute -right-5 -bottom-6 h-28 w-24 opacity-15" />
-        <p className="relative font-display text-sm font-bold">{t.nav.promoTitle}</p>
-        <p className="relative mt-1 text-xs text-white/75">{t.nav.promoText}</p>
-        <Link
-          href="/analytics"
-          onClick={onNavigate}
-          className="relative mt-3 inline-flex rounded-lg bg-white px-4 py-2 text-xs font-semibold text-brand-deep transition hover:bg-lavender"
-        >
-          {t.nav.promoCta}
-        </Link>
-      </div>
     </div>
   );
 }

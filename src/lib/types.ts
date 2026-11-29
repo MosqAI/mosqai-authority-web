@@ -95,6 +95,43 @@ export interface Kpi {
   change: number | null;
 }
 
+/** One saved trap picture, as analysed by the AI service. */
+export interface Capture {
+  id: string;
+  capturedAt: string;
+  /** null when the AI would not commit to a genus. */
+  species: Species | null;
+  confidence: number | null;
+  mosquitoes: number | null;
+  needsReview: boolean;
+  /** Temporary link to the picture; null for demonstration rows, which have none. */
+  imageUrl: string | null;
+}
+
+export interface LiveCapture {
+  id: string;
+  deviceId: string;
+  area: string;
+  areaName: string;
+  isDemo: boolean;
+  capturedAt: string;
+  mosquitoes: number;
+  bySpecies: Record<Species, number>;
+  needsReview: boolean;
+  imageUrl: string | null;
+}
+
+/** Today across every device (the rest of the dashboard covers complete days). */
+export interface LiveActivity {
+  date: string;
+  /** null when no device has reported today: unknown, not zero. */
+  captures: number | null;
+  bySpecies: Record<Species, number>;
+  unidentified: number;
+  devices: { total: number; online: number; reportingToday: number };
+  recent: LiveCapture[];
+}
+
 export interface DashboardSummary {
   periodStart: string;
   periodEnd: string;

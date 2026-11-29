@@ -1,14 +1,18 @@
 import { Bug, Calendar, Camera, Cpu, MapPinned, TrendingUp, Wifi } from "lucide-react";
 import { AlertIcon } from "@/components/alerts/alert-icon";
 import { ActivityChart } from "@/components/dashboard/charts";
-import { FieldSchedule, ScenicCard } from "@/components/dashboard/side-panels";
+import { LivePanel } from "@/components/dashboard/live-panel";
+import { ScenicCard } from "@/components/dashboard/side-panels";
+import { AutoRefresh } from "@/components/shell/auto-refresh";
+import { HealthOverview } from "@/components/intelligence/health-overview";
+import { getOverview, period } from "@/lib/intelligence";
 import { Badge, riskTone } from "@/components/ui/badge";
 import { Card, CardHeader, PillLink } from "@/components/ui/card";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { fmt } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
 import { dailyTotals } from "@/lib/analytics";
-import { getAlerts, getAreaDays, getAreas, getDevices, getSummary } from "@/lib/api";
+import { getAlerts, getAreaDays, getAreas, getDevices, getLive, getSummary } from "@/lib/api";
 import { getSessionUser } from "@/lib/session";
 import { formatChange } from "@/lib/format";
 import type { DeviceType } from "@/lib/types";
@@ -28,15 +32,18 @@ const typeIcon = { MOSQUITO_TRAP: Bug, CAMERA_TRAP: Camera, WEATHER_SENSOR: Wifi
 /** Hour in Kigali, for the greeting. */
 const kigaliHour = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Africa/Kigali" }).format(d));
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const { t, f } = await getI18n();
-  const [user, summary, areas, alerts, devices, series] = await Promise.all([
+  const days = period((await searchParams).days);
+  const [overview, user, summary, areas, alerts, devices, series, live] = await Promise.all([
+    getOverview(days),
     getSessionUser(),
     getSummary(),
     getAreas(),
     getAlerts(),
     getDevices(),
     getAreaDays(),
+    getLive(),
   ]);
 
   const now = new Date();
@@ -54,7 +61,7 @@ export default async function DashboardPage() {
     const ofType = devices.filter((d) => d.type === type);
     return { type, total: ofType.length, active: ofType.filter((d) => d.status !== "OFFLINE").length };
   });
-  const maxCount = Math.max(...areas.map((a) => a.mosquitoCount));
+  const maxCount = Math.max(1, ...areas.map((a) => a.mosquitoCount));
 
   return (
     <div className="grid gap-6 px-4 pt-6 pb-10 sm:px-6 lg:px-8 xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-8">
@@ -62,7 +69,7 @@ export default async function DashboardPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-ink">
-              {fmt(greeting, { name: user.name.replace(/^Dr.?s+/, "").split(" ")[0] })}
+              {fmt(greeting, { name: user.name.replace(/^Dr\.?\s+/, "").split(" ")[0] })}
             </h1>
             <p className="mt-1 text-sm text-ink-soft">{t.dashboard.subtitle}</p>
           </div>
@@ -74,6 +81,15 @@ export default async function DashboardPage() {
             </span>
           </div>
         </div>
+
+        {live && (
+          <>
+            <LivePanel live={live} />
+            <AutoRefresh />
+          </>
+        )}
+
+        <HealthOverview overview={overview} days={days} />
 
         <section aria-label="Key indicators" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard
@@ -207,9 +223,9 @@ export default async function DashboardPage() {
                       </span>
                     </span>
                     <span className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200/70">
-                      <span className={`block h-full rounded-full ${barColor[type]}`} style={{ width: `${(active / total) * 100}%` }} />
+                      <span className={`block h-full rounded-full ${barColor[type]}`} style={{ width: `${total ? (active / total) * 100 : 0}%` }} />
                     </span>
-                    <span className="w-9 text-right text-xs font-semibold text-ink-soft">{Math.round((active / total) * 100)}%</span>
+                    <span className="w-9 text-right text-xs font-semibold text-ink-soft">{total ? Math.round((active / total) * 100) : 0}%</span>
                   </li>
                 );
               })}
@@ -219,7 +235,6 @@ export default async function DashboardPage() {
       </div>
 
       <aside className="flex flex-col gap-5">
-        <FieldSchedule t={t} f={f} today={now} />
         <ScenicCard text={t.dashboard.scenic} cta={t.dashboard.scenicCta} />
         <Card className="p-5">
           <CardHeader title={t.dashboard.activity} action={<PillLink href="/alerts">{t.common.seeAll}</PillLink>} />

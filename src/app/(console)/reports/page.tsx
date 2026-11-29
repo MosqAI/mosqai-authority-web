@@ -1,7 +1,10 @@
 import { ReportsView } from "@/components/reports/reports-view";
 import { PageContainer } from "@/components/ui/page-header";
+import { NeedsBackend } from "@/components/intelligence/ui";
+import { intelText } from "@/i18n/intelligence";
 import { getI18n } from "@/i18n/server";
-import { getReports, getSummary } from "@/lib/api";
+import { listReports } from "@/lib/intelligence";
+import { can, getSessionUser } from "@/lib/session";
 
 export async function generateMetadata() {
   const { t } = await getI18n();
@@ -9,11 +12,10 @@ export async function generateMetadata() {
 }
 
 export default async function ReportsPage() {
-  const [reports, summary] = await Promise.all([getReports(), getSummary()]);
-
+  const [{ locale }, reports, user] = await Promise.all([getI18n(), listReports(), getSessionUser()]);
   return (
     <PageContainer>
-      <ReportsView reports={reports} summary={summary} />
+      {reports ? <ReportsView reports={reports} canGenerate={can.registerDevices(user.role)} /> : <NeedsBackend x={intelText(locale)} />}
     </PageContainer>
   );
 }
