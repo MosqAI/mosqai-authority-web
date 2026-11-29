@@ -12,13 +12,29 @@ Owner: `@MosqAI/core` team (RavynX0, Hope664).
 
 ## Technology
 
-Next.js · React · TypeScript · ECharts or Recharts · MapLibre GL
+Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Recharts · MapLibre GL · lucide icons
 
 ## Setup
 
-> Not scaffolded yet. First M4 issue: "Authority authentication".
+```bash
+pnpm install                 # also copies the MapLibre worker into public/maplibre/
+cp .env.example .env.local
+pnpm dev                     # http://localhost:3100
+```
 
-Planned: `pnpm install`, copy `.env.example` → `.env.local`, `pnpm dev`.
+Screens (from the Figma desktop frames): Dashboard `/`, Surveillance Map `/map`
+(`?device=MSQ-012` focuses a device), Reports, Alerts, Users, Devices,
+Device details `/devices/[id]`, Settings.
+
+**Live data.** Set `MOSQAI_API_URL=http://localhost:4000/v1` to read from
+`mosqai-backend` (staff sign in with their own accounts). The dashboard then shows
+**Today, live** (every device's counts and newest pictures, refreshed every 30 s),
+each device page lists its trap pictures, and registering a device shows its
+pairing code and camera key once. Owners cannot sign in here: they use the mobile
+app and see only their own devices.
+
+Without `MOSQAI_API_URL` the pages show built-in sample data with no sign-in;
+live and per-device picture panels are hidden rather than faked.
 
 ## Environment variables
 
@@ -32,7 +48,8 @@ distinctly from zero.
 
 ## Testing
 
-Vitest or Jest + Testing Library. Playwright for key flows (login, map, area report).
+`pnpm lint`, `pnpm typecheck`, `pnpm test` (Vitest + Testing Library), `pnpm build`;
+CI runs all four. Planned: Playwright for key flows (login, map, area report).
 
 ## Deployment
 
